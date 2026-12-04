@@ -35,7 +35,8 @@ describe('getDailyBand — Step 0 (visibility)', () => {
     });
 
     test('paused until future date is hidden', () => {
-        const future = date('2026-12-01');
+        // isCurrentlyPaused compares against the real clock, so "future" must be relative to now.
+        const future = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
         const t = makeTask({
             pausedIndefinitely: false,
             pausedUntil: future.getTime(),
