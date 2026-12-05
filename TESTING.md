@@ -667,7 +667,7 @@ Manual (needs a real deploy with `GITHUB_FEEDBACK_TOKEN` set):
 
 - [ ] On a Netlify deploy preview with the token set: Menu → Feedback,
       pick Problem, type a message, Send → "Thank you" appears and a new issue
-      on bdemann/the-bureau has the `feedback` and `bug` labels, the message,
+      on bdemann/bcr-clear has the `feedback` and `bug` labels, the message,
       and a collapsed diagnostics section with counts only (no task, area, goal
       or idea text)
 - [ ] Pick Idea and send → the issue has `feedback` and `enhancement`

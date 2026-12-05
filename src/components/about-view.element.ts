@@ -3,7 +3,7 @@ import { AboutPage } from "@bdemann/app-kit/ui";
 import { fetchLatestCommit } from "../data/version-info.js";
 import { kitThemeVars } from "./kit-theme.js";
 
-const REPO_URL = "https://github.com/bdemann/the-bureau";
+const REPO_URL = "https://github.com/bdemann/bcr-clear";
 
 /**
  * Hosts the shared app-kit About page. The kit colors itself with --kit-*
