@@ -18,10 +18,12 @@ export type AppView =
     | "unlinked"
     | "preferences"
     | "about"
-    | "feedback";
+    | "feedback"
+    | "print"
+    | "reinstatement";
 export type Character = "director" | "agent";
 
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 // ── Goal ─────────────────────────────────────────────────────────────────────
 
@@ -539,4 +541,29 @@ export interface AppState {
     readonly leaveUntil: string | null;
     /** Leave spans (inclusive app days), kept for the rolling 14-in-90-days limit. Pruned after 90 days. */
     readonly leaveHistory: ReadonlyArray<{ readonly start: string; readonly end: string }>;
+    /**
+     * The last printed daily sheet: its app day and the task ids on it, in sheet order.
+     * Drives the morning report. See docs/paper-sheet-and-reinstatement.md.
+     */
+    readonly printedSheet: PrintedSheet | null;
+    /** First app day of the current run of days that started with the score under 40; null when not low. */
+    readonly lowScoreSince: string | null;
+    /** App day the app was reopened after 14+ days unopened; null when not recent. */
+    readonly absenceReturnedOn: string | null;
+    /** App day of the last reinstatement review; null = never. */
+    readonly lastReinstatedOn: string | null;
+}
+
+export interface PrintedSheet {
+    /** App day (YYYY-MM-DD) the sheet was printed for. */
+    readonly day: string;
+    /** Mandatory and suggested items, in sheet order. */
+    readonly taskIds: ReadonlyArray<string>;
+    /** The "If there's time" strip (radar and backlog), in sheet order. */
+    readonly extraIds: ReadonlyArray<string>;
+    /**
+     * Each item's activity count (completions + skips + progress logs) when printed. A different
+     * count the next morning means it was handled in the app that day.
+     */
+    readonly activity: Readonly<Record<string, number>>;
 }

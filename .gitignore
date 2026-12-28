@@ -28,3 +28,6 @@ yarn-error.log*
 test-results/
 playwright-report/
 playwright/.cache/
+
+# Local scratch (worktree specs, mockups)
+.not-committed/

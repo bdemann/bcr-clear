@@ -509,3 +509,36 @@ describe("v5→v6 migration adds timeSettings", () => {
         assert.strictEquals(out.schemaVersion, SCHEMA_VERSION);
     });
 });
+
+describe("migrateState — schema 8 (paper sheet and reinstatement)", () => {
+    const v7 = (extra: Record<string, unknown>) =>
+        ({ ...structuredClone(DEFAULT_STATE), schemaVersion: 7, ...extra }) as any;
+
+    test("a score already under 40 counts as low for 7 days before the last active day", () => {
+        const migrated = migrateState(v7({ patriotScore: 8, lastActiveDate: "2026-12-28" }));
+        assert.strictEquals(migrated.lowScoreSince, "2026-12-21");
+        assert.isNull(migrateState(v7({ patriotScore: 80 })).lowScoreSince);
+    });
+
+    test("parses the new fields leniently", () => {
+        const migrated = migrateState(
+            v7({
+                schemaVersion: 8,
+                printedSheet: { day: "2026-12-28", taskIds: ["a", 3], activity: { a: 2, b: "x" } },
+                lowScoreSince: "nope",
+                absenceReturnedOn: "2026-12-20",
+                lastReinstatedOn: 5,
+            }),
+        );
+        assert.deepEquals(migrated.printedSheet, {
+            day: "2026-12-28",
+            taskIds: ["a"],
+            extraIds: [],
+            activity: { a: 2 },
+        });
+        assert.isNull(migrated.lowScoreSince);
+        assert.strictEquals(migrated.absenceReturnedOn, "2026-12-20");
+        assert.isNull(migrated.lastReinstatedOn);
+        assert.isNull(migrateState(v7({ printedSheet: { day: "bad" } })).printedSheet);
+    });
+});
