@@ -12,7 +12,6 @@ import type {
     Task,
 } from "../data/types.js";
 import {
-    daysBetween,
     generateId,
     getAppDayString,
     isTaskOverdue,
@@ -22,26 +21,13 @@ import {
     startOfDay,
 } from "../data/storage.js";
 import {
-    advanceRecurrence,
-    getCurrentPeriod,
-    isMultiplePerPeriod,
-    isRecurrenceEnded,
-    rolloverIfNeeded,
-} from "../data/recurrence.js";
-import {
-    applyCompletion,
-    applyDocketCleared,
-    applyMilestoneProgress,
     applyPenalty,
-    applyRolloverMisses,
     dailyLoad,
     lossRatioFor,
     share,
 } from "../data/scoring.js";
 import { getDailyBand, isNextOccurrenceTomorrow } from "../data/urgency.js";
 import {
-    computeRemediationOnComplete,
-    computeRemediationOnSkip,
     computeRemediationOnSnooze,
 } from "../data/remediation.js";
 import { getDialogueFor } from "../data/dialogues.js";
@@ -68,14 +54,34 @@ import { LeaveDialogElement } from "./leave-dialog.element.js";
 import {
     endLeaveNow,
     formatLeaveDay,
-    gapCoveredByLeave,
     isOnLeave,
-    leaveContextFor,
-    normalizeLeave,
     startLeave,
     tasksForDisplay,
 } from "../data/leave.js";
 import { pushModalHistoryGuard, releaseModalHistoryGuard } from "../modal-history-guard.js";
+import { startDay } from "../data/day-start.js";
+import {
+    fileMorningReport,
+    pendingReport,
+    reportItems,
+    setAsideMorningReport,
+} from "../data/morning-report.js";
+import { buildDailySheet, sheetRecord } from "../data/print-sheet.js";
+import {
+    commitmentsForReview,
+    fileReinstatement,
+    reinstatementEligibility,
+} from "../data/reinstatement.js";
+import { PrintSheetViewElement } from "./print-sheet-view.element.js";
+import { MorningReportViewElement } from "./morning-report-view.element.js";
+import { ReinstatementViewElement } from "./reinstatement-view.element.js";
+import {
+    completeTask,
+    logMilestoneProgress,
+    rebuildWithTasks,
+    skipTask,
+    tasksOf,
+} from "../data/task-actions.js";
 import {
     buildCsvExport,
     buildJsonExport,
@@ -101,113 +107,12 @@ const isPushedView = (v: AppView): boolean => v === "about" || v === "feedback";
 
 function bootstrap(): AppState {
     const loaded = loadState();
-
-    // Authorized Leave: clear an expired leave and prune old history, then build
-    // the context rollover uses to treat every commitment as paused.
-    const todayStr = getAppDayString(loaded.timeSettings.dayResetHour);
-    const leaveFields = normalizeLeave(loaded, todayStr);
-    const leave = leaveContextFor(leaveFields, todayStr);
-
-    // Roll any recurring tasks forward whose period elapsed while we were away.
-    const today = new Date();
-    const todayMidnight = startOfDay(today).getTime();
-
-    // Compute each task's share from the pre-rollover daily load so missed
-    // tasks are penalised using the state they were missed in. Penalties are
-    // applied one at a time in task-list order, since each depends on the
-    // running score.
-    const loadedTasks = tasksOf(loaded.commitments);
-    const load = dailyLoad(loadedTasks, leave.active);
-    let runningScore = loaded.patriotScore;
-
-    const updatedTasks = loadedTasks.map((t) => {
-        const rolled = rolloverIfNeeded(t, today, leave);
-
-        // Recurring: period rolled over without completion — charge a miss penalty.
-        // Band-aware: mandatory → loss ratio 5; suggested → 2.5; radar/backlog → none.
-        // At most MAX_MISSED_PERIODS_CHARGED periods are charged per task.
-        if (rolled.totalMisses > t.totalMisses) {
-            const missDay = new Date(t.suggestedDate ?? todayMidnight - 86_400_000);
-            runningScore = applyRolloverMisses(
-                runningScore,
-                share(t, load),
-                getDailyBand(t, missDay, leave.active),
-                rolled.totalMisses - t.totalMisses,
-                t.skipStreak,
-            );
-        }
-
-        // One-time hard-date tasks past their date can never be done — mark missed.
-        if (
-            !rolled.recurrence &&
-            rolled.completedAt === null &&
-            rolled.missedAt === null &&
-            rolled.deadlineType === "rigid" &&
-            rolled.suggestedDate !== null &&
-            rolled.suggestedDate < todayMidnight
-        ) {
-            // Band-aware: check what band the task was in on its due date.
-            const dueDay = new Date(t.suggestedDate!);
-            runningScore = applyRolloverMisses(
-                runningScore,
-                share(t, load),
-                getDailyBand(t, dueDay, leave.active),
-                1,
-                t.skipStreak,
-            );
-            return {
-                ...rolled,
-                missedAt: rolled.suggestedDate,
-                totalMisses: rolled.totalMisses + 1,
-            };
-        }
-        return rolled;
-    });
-
-    // Detect a new day → push the day-start dialogue and update streak.
-    let dialogueQueue = loaded.dialogueQueue;
-    let lastActiveDate = loaded.lastActiveDate;
-    let completionStreak = loaded.completionStreak;
-    if (loaded.lastActiveDate !== todayStr) {
-        const dayLine = getDialogueFor("day_start", false);
-        const dayEntry: DialogueEntry = {
-            id: generateId(),
-            character: dayLine.character,
-            message: dayLine.message,
-            timestamp: Date.now(),
-            dismissed: false,
-        };
-        dialogueQueue = [dayEntry, ...loaded.dialogueQueue.slice(0, 9)];
-        lastActiveDate = todayStr;
-
-        // Increment streak if consecutive (prev day was yesterday), otherwise reset.
-        if (loaded.lastActiveDate === "") {
-            completionStreak = 1;
-        } else if (leave.active) {
-            // On leave: the streak neither grows nor resets.
-            completionStreak = loaded.completionStreak;
-        } else {
-            const gap = daysBetween(new Date(loaded.lastActiveDate), new Date(todayStr));
-            // A gap made up entirely of leave days does not break the streak.
-            completionStreak =
-                gap === 1 || gapCoveredByLeave(leave.spans, loaded.lastActiveDate, todayStr)
-                    ? loaded.completionStreak + 1
-                    : 1;
-        }
-    }
-
-    const patriotScore = runningScore;
-    const commitments = rebuildWithTasks(loaded.commitments, updatedTasks);
-    const next: AppState = {
-        ...loaded,
-        commitments,
-        completionStreak,
-        dialogueQueue,
-        lastActiveDate,
-        patriotScore,
-        leaveUntil: leaveFields.leaveUntil,
-        leaveHistory: leaveFields.leaveHistory,
-    };
+    const now = new Date();
+    const today = getAppDayString(loaded.timeSettings.dayResetHour);
+    // A printed sheet from yesterday holds the rollover until its morning
+    // report is filed or set aside (docs/paper-sheet-and-reinstatement.md).
+    if (pendingReport(loaded, today)) return loaded;
+    const next = startDay(loaded, now, today);
     saveState(next);
     return next;
 }
@@ -281,6 +186,50 @@ export const BureauAppElement = defineElement()({
 
         .leave-strip-end:hover {
             background: rgba(var(--color-chrome-text-rgb), 0.12);
+        }
+
+        .daily-tools {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding: 12px 16px 0;
+        }
+
+        .print-link {
+            align-self: flex-end;
+            min-height: 44px;
+            padding: 0 14px;
+            border: 1px solid var(--color-border-strong);
+            background: none;
+            color: var(--color-text);
+            font-family: var(--font-display);
+            font-size: 0.75rem;
+            letter-spacing: 0.12em;
+            cursor: pointer;
+        }
+
+        .reinstatement-offer {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 10px 12px;
+            border: 2px solid var(--color-warning);
+            background: var(--color-card);
+            font-size: 0.88rem;
+        }
+
+        .reinstatement-offer button {
+            flex: none;
+            min-height: 44px;
+            padding: 0 14px;
+            border: 2px solid var(--color-primary);
+            background: var(--color-primary);
+            color: var(--color-surface);
+            font-family: var(--font-display);
+            font-size: 0.75rem;
+            letter-spacing: 0.1em;
+            cursor: pointer;
         }
 
         .empty-msg {
@@ -482,126 +431,16 @@ export const BureauAppElement = defineElement()({
 
         function onTaskCompleted(taskId: string): void {
             const currentTasks = tasksOf(state.app.commitments);
-            const target = currentTasks.find((t) => t.id === taskId);
-            if (!target) return;
-
-            const now = new Date();
-            const mandatoryBefore = currentTasks.filter(
-                (t) => getDailyBand(t, now) === 'mandatory',
-            ).length;
-            const tasks = currentTasks.map((t) => {
-                if (t.id !== taskId) return t;
-
-                const newTotalCompletions = t.totalCompletions + 1;
-                const withCount = {
-                    ...t,
-                    totalCompletions: newTotalCompletions,
-                };
-
-                // Compute remediation state from the current skip/snooze streak.
-                const remediation = computeRemediationOnComplete(
-                    t.skipStreak,
-                    t.snoozeCount,
-                    t.remediationCount,
-                );
-
-                // If end condition is met, permanently retire the task.
-                if (isRecurrenceEnded(withCount, now)) {
-                    return {
-                        ...withCount,
-                        completedAt: now.getTime(),
-                        recurrence: null,
-                        snoozeCount: 0,
-                        snoozedUntil: null,
-                        skipStreak: 0,
-                        remediationCount: 0,
-                    };
-                }
-
-                // Multiple-per-period: bump count, reset snooze. The period
-                // doesn't roll over on the Nth completion — that happens at
-                // the next period boundary via rolloverIfNeeded() on startup.
-                // The urgency engine treats count >= target as "complete for
-                // this period," so the task hides correctly until rollover.
-                if (isMultiplePerPeriod(t)) {
-                    const isFullPeriodComplete =
-                        t.completionsThisPeriod + 1 >=
-                        t.recurrence!.frequencyPerPeriod;
-                    const newStreak = isFullPeriodComplete
-                        ? t.taskCompletionStreak + 1
-                        : t.taskCompletionStreak;
-                    return {
-                        ...withCount,
-                        completionsThisPeriod: t.completionsThisPeriod + 1,
-                        snoozedUntil: null,
-                        taskCompletionStreak: newStreak,
-                        maxTaskCompletionStreak: Math.max(
-                            t.maxTaskCompletionStreak,
-                            newStreak,
-                        ),
-                        ...(isFullPeriodComplete
-                            ? {
-                                  skipStreak: remediation.skipStreak,
-                                  snoozeCount: remediation.snoozeCount,
-                                  remediationCount:
-                                      remediation.remediationCount,
-                              }
-                            : {}),
-                    };
-                }
-
-                // Standard recurring: advance to next period.
-                if (t.recurrence) {
-                    const newStreak = t.taskCompletionStreak + 1;
-                    return {
-                        ...advanceRecurrence(withCount, now),
-                        taskCompletionStreak: newStreak,
-                        maxTaskCompletionStreak: Math.max(
-                            t.maxTaskCompletionStreak,
-                            newStreak,
-                        ),
-                        skipStreak: remediation.skipStreak,
-                        snoozeCount: remediation.snoozeCount,
-                        remediationCount: remediation.remediationCount,
-                    };
-                }
-
-                // One-time: mark complete.
-                return {
-                    ...withCount,
-                    completedAt: now.getTime(),
-                    snoozeCount: remediation.snoozeCount,
-                    snoozedUntil: null,
-                    skipStreak: remediation.skipStreak,
-                    remediationCount: remediation.remediationCount,
-                    taskCompletionStreak: t.taskCompletionStreak + 1,
-                    maxTaskCompletionStreak: Math.max(
-                        t.maxTaskCompletionStreak,
-                        t.taskCompletionStreak + 1,
-                    ),
-                };
-            });
-
-            const band = getDailyBand(target, now);
-            const early = band === 'radar' || band === 'backlog';
-            const taskShare = share(target, dailyLoad(currentTasks));
-
-            // Docket-cleared bonus: fires once per day when the last mandatory task
-            // is completed. The once-per-day guard prevents it retriggering if a
-            // snoozed task resurfaces later in the same day.
-            const mandatoryAfter = tasks.filter(
-                (t) => getDailyBand(t, now) === 'mandatory',
-            ).length;
+            if (!currentTasks.some((t) => t.id === taskId)) return;
             const todayStr = getAppDayString(state.app.timeSettings.dayResetHour);
-            const alreadyClearedToday = state.app.docketClearedDate === todayStr;
-            const docketCleared =
-                !alreadyClearedToday && mandatoryBefore > 0 && mandatoryAfter === 0;
-
             const prevScore = state.app.patriotScore;
-            const afterCompletion = applyCompletion(prevScore, taskShare, early);
-            const newScore = docketCleared
-                ? applyDocketCleared(afterCompletion)
-                : afterCompletion;
+            const { tasks, score: newScore, docketCleared } = completeTask(
+                currentTasks,
+                prevScore,
+                taskId,
+                new Date(),
+                { day: todayStr, lastClearedDay: state.app.docketClearedDate },
+            );
             const currentStreak = state.app.completionStreak;
 
             commit({
@@ -711,40 +550,13 @@ export const BureauAppElement = defineElement()({
         }
 
         function onTaskProgressLogged(taskId: string): void {
-            const currentTasks = tasksOf(state.app.commitments);
-            const target = currentTasks.find((t) => t.id === taskId);
-            if (!target) return;
-            const now = Date.now();
-            const tasks = currentTasks.map((t) => {
-                if (t.id !== taskId) return t;
-                let progressPeriodUpdates: Partial<typeof t> = {};
-                if (t.progressCadence != null) {
-                    const todayPeriod = getCurrentPeriod(t.progressCadence.cadence, now);
-                    const inCurrentPeriod =
-                        t.currentProgressPeriodStart != null &&
-                        t.currentProgressPeriodStart >= todayPeriod.start;
-                    progressPeriodUpdates = {
-                        progressCompletionsThisPeriod: inCurrentPeriod
-                            ? (t.progressCompletionsThisPeriod ?? 0) + 1
-                            : 1,
-                        currentProgressPeriodStart: todayPeriod.start,
-                    };
-                }
-                return {
-                    ...t,
-                    progressCount: t.progressCount + 1,
-                    // Record when progress was logged so the urgency engine can
-                    // hide the milestone for the rest of today (see step2Milestone).
-                    lastProgressAt: now,
-                    snoozedUntil: null,
-                    ...progressPeriodUpdates,
-                };
-            });
-            const newScore = applyMilestoneProgress(
+            const { tasks, score } = logMilestoneProgress(
+                tasksOf(state.app.commitments),
                 state.app.patriotScore,
-                share(target, dailyLoad(currentTasks)),
+                taskId,
+                new Date(),
             );
-            commit({ commitments: rebuildWithTasks(state.app.commitments, tasks), patriotScore: newScore });
+            commit({ commitments: rebuildWithTasks(state.app.commitments, tasks), patriotScore: score });
         }
 
         function onTaskSkipped(taskId: string): void {
@@ -752,32 +564,8 @@ export const BureauAppElement = defineElement()({
             const target = currentTasks.find((t) => t.id === taskId);
             if (!target || !target.recurrence) return;
 
-            const now = new Date();
-            const tasks = currentTasks.map((t) => {
-                if (t.id !== taskId || !t.recurrence) return t;
-                const skipRemediation = computeRemediationOnSkip(
-                    t.skipStreak,
-                    t.remediationCount,
-                );
-                const advanced = advanceRecurrence(t, now);
-                return {
-                    ...advanced,
-                    totalSkips: t.totalSkips + 1,
-                    skipStreak: skipRemediation.skipStreak,
-                    remediationCount: skipRemediation.remediationCount,
-                    taskCompletionStreak: 0,
-                };
-            });
-
-            const newSkipStreak =
-                tasks.find((t) => t.id === taskId)?.skipStreak ?? 1;
             const prevScore = state.app.patriotScore;
-            const newScore = applyPenalty(
-                prevScore,
-                share(target, dailyLoad(currentTasks)),
-                lossRatioFor('skip', getDailyBand(target, now)),
-                newSkipStreak,
-            );
+            const { tasks, score: newScore } = skipTask(currentTasks, prevScore, taskId, new Date());
 
             commit({ commitments: rebuildWithTasks(state.app.commitments, tasks), patriotScore: newScore });
             offerUndo(target, prevScore, `Skipped "${target.title}"`);
@@ -1142,6 +930,73 @@ export const BureauAppElement = defineElement()({
 
         // ── Render ─────────────────────────────────────────────────────────────
 
+        // Yesterday's printed sheet blocks everything until it is filed or set
+        // aside; the day's rollover runs then (docs/paper-sheet-and-reinstatement.md).
+        const report = pendingReport(state.app, todayDay);
+        if (report) {
+            const finish = (filed: AppState) => {
+                const next: AppState = { ...filed, view: "daily", selectedAreaId: null };
+                saveState(next);
+                updateState({ app: next });
+            };
+            return html`
+                <${MorningReportViewElement.assign({
+                    items: reportItems(state.app, report),
+                    dayLabel: formatSheetDay(report.day, false),
+                })}
+                    ${listen(MorningReportViewElement.events.filed, (e) =>
+                        finish(fileMorningReport(state.app, e.detail, new Date(), todayDay)),
+                    )}
+                    ${listen(MorningReportViewElement.events.setAside, () =>
+                        finish(setAsideMorningReport(state.app, new Date(), todayDay)),
+                    )}
+                ></${MorningReportViewElement}>
+            `;
+        }
+
+        if (view === "print") {
+            const now = new Date();
+            const sheet = buildDailySheet(displayTasks, now, onLeave);
+            return html`
+                <${PrintSheetViewElement.assign({
+                    sheet,
+                    dayLabel: formatSheetDay(todayDay, true),
+                    score: patriotScore,
+                    hideScore: state.hideScore,
+                })}
+                    ${listen(PrintSheetViewElement.events.printRequested, () =>
+                        commit({
+                            printedSheet: sheetRecord(sheet, tasksOf(state.app.commitments), todayDay),
+                        }),
+                    )}
+                    ${listen(PrintSheetViewElement.events.back, () => setView("daily"))}
+                ></${PrintSheetViewElement}>
+            `;
+        }
+
+        const reinstatement = reinstatementEligibility(state.app, todayDay);
+        if (view === "reinstatement" && reinstatement.eligible) {
+            return html`
+                <div class="app-shell">
+                    <${ReinstatementViewElement.assign({
+                        review: commitmentsForReview(tasksOf(state.app.commitments)),
+                        areas: state.app.areas,
+                    })}
+                        ${listen(ReinstatementViewElement.events.filed, (e) => {
+                            const next = fileReinstatement(
+                                state.app,
+                                e.detail,
+                                todayDay,
+                                startOfDay(new Date()).getTime(),
+                            );
+                            if (next) commit({ ...next, view: "daily" });
+                        })}
+                        ${listen(ReinstatementViewElement.events.cancelled, () => setView("daily"))}
+                    ></${ReinstatementViewElement}>
+                </div>
+            `;
+        }
+
         return html`
             <div class="app-shell">
                 <${BureauHeaderElement.assign({
@@ -1411,8 +1266,31 @@ export const BureauAppElement = defineElement()({
                             )}
                         ></${InsightsViewElement}>
                       `
-                              : view === "daily"
+                              : view === "daily" || view === "reinstatement"
                                 ? html`
+                        <div class="daily-tools">
+                            ${reinstatement.eligible
+                                ? html`
+                                      <div class="reinstatement-offer" data-testid="reinstatement-offer">
+                                          <span
+                                              >${reinstatement.reason === "absence"
+                                                  ? "Welcome back. You may request reinstatement: review your commitments and start clean."
+                                                  : "Your record has been low for a week. You may request reinstatement: review your commitments and start clean."}</span
+                                          >
+                                          <button @click=${() => setView("reinstatement")}>
+                                              REVIEW
+                                          </button>
+                                      </div>
+                                  `
+                                : html``}
+                            <button
+                                class="print-link"
+                                data-testid="print-sheet-open"
+                                @click=${() => setView("print")}
+                            >
+                                PRINT TODAY'S SHEET
+                            </button>
+                        </div>
                         <${DailyViewElement.assign({
                             tasks: tasksOf(state.app.commitments),
                             onLeave,
@@ -1793,12 +1671,6 @@ export const BureauAppElement = defineElement()({
 
 // ── Commitment array helpers ─────────────────────────────────────────────────
 
-export function tasksOf(commitments: ReadonlyArray<AnyCommitment>): Task[] {
-    return commitments.filter(
-        (c): c is Task => c.kind === "routine" || c.kind === "task",
-    );
-}
-
 export function goalsOf(commitments: ReadonlyArray<AnyCommitment>): Goal[] {
     return commitments.filter((c): c is Goal => c.kind === "goal");
 }
@@ -1843,20 +1715,20 @@ function insertGoal(
     return [...commitments.slice(0, idx), goal, ...commitments.slice(idx)];
 }
 
-/** Rebuild the commitments array, replacing all tasks with the provided updated array. */
-function rebuildWithTasks(
-    commitments: ReadonlyArray<AnyCommitment>,
-    updatedTasks: Task[],
-): AnyCommitment[] {
-    const taskMap = new Map(updatedTasks.map((t) => [t.id, t]));
-    return commitments.map((c) =>
-        (c.kind === "task" || c.kind === "routine") && taskMap.has(c.id)
-            ? taskMap.get(c.id)!
-            : c,
-    );
+// ── Helpers ─────────────────────────────────────────────────────────────────
+
+const SHEET_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const SHEET_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "Mon 28 Dec 2026" (or without the year) for an app day string. */
+function formatSheetDay(day: string, withYear: boolean): string {
+    const [y, m, d] = day.split("-").map(Number);
+    const date = new Date(y!, m! - 1, d!);
+    const base = `${SHEET_WEEKDAYS[date.getDay()]} ${d} ${SHEET_MONTHS[m! - 1]}`;
+    return withYear ? `${base} ${y}` : base;
 }
 
-// ── Helpers ─────────────────────────────────────────────────────────────────
+// ── Helpers (dialogue) ─────────────────────────────────────────────────────────────────
 
 /** Map (tier, snoozeCount) to the dialogue trigger to emit, if any. */
 function computeSnoozeDialogue(

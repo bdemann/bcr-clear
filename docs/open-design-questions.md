@@ -43,6 +43,12 @@ The default is 5 (`SKIP_ESCALATION_THRESHOLD` const). Some T2 tasks may warrant 
 
 ## RESOLVED
 
+### Paper sheet, morning report and reinstatement (decided 2026-12-28)
+
+See `paper-sheet-and-reinstatement.md`. Reinstatement is the recovery path that Authorized Leave deliberately is not (leave has no retroactive use).
+
+---
+
 ### Authorized Leave (GitHub #60, decided 2026-11-13)
 
 **Use case:** illness or travel, when no commitment can be met. Per-commitment pause (`pausedUntil` / `pausedIndefinitely`) exists, but pausing ~90 commitments one by one and restoring them afterwards is impractical.

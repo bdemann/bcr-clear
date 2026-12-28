@@ -29,6 +29,12 @@ Data layer:
 - `storage.ts` — date helpers, visibility/overdue, Phase 1 → Phase 2 migration.
 - `leave.ts` — Authorized Leave: is-on-leave (incl. day-reset hour), rolling 14-in-90 allowance, end-early, pruning, migration, export/import, 5-day no-op scenario.
 - `dialogues.ts` — trigger coverage, character preference, defensive fallback.
+- `print-sheet.ts`, `morning-report.ts`, `task-actions.ts`, `day-start.ts`,
+  `reinstatement.ts` — the paper sheet's grouping and due hints, filing
+  yesterday's report (done / skipped / missed, already handled in the app,
+  milestones, docket bonus, set aside), the startup rollover, and
+  reinstatement eligibility, cooldown and filing. Schema 8 migration in
+  `storage.test.ts`.
 
 E2E (Playwright, `e2e/`):
 - `dialog-overflow.spec.ts` — asserts no element's box extends past the mobile
@@ -677,3 +683,24 @@ Manual (needs a real deploy with `GITHUB_FEEDBACK_TOKEN` set):
 - [ ] Feedback page in each skin (BCR, Default, Trestle Board, Dresden) in light
       and dark mode: text fields, the diagnostics checkbox row, the Send button
       and the error message are all readable
+
+### Paper sheet, morning report and reinstatement
+
+See `docs/paper-sheet-and-reinstatement.md`. Automated in
+`e2e/paper-sheet.spec.ts`: the sheet lists today's items with mandatory ones
+in bold; printing then reloading the next morning opens Yesterday's Report;
+filing returns to Today and does not come back on reload; Set aside needs a
+second tap and charges the misses; no sheet means no report; reinstatement is
+offered after a week of low score and cannot be filed until every item is
+ruled on.
+
+Manual (real printer / browser print dialog):
+
+- [ ] Today → PRINT TODAY'S SHEET → PRINT → the print preview is one Letter
+      page, black on white, two columns by time of day, no app header or nav
+- [ ] Print in a dark skin → the sheet still prints black on white
+- [ ] Choose Save as PDF → the PDF matches the preview
+- [ ] Mark an item done in the app after printing → next morning's report
+      shows it as IN APP and it cannot be changed
+- [ ] Start a reinstatement review, rule on a few items, close the app,
+      reopen and go back to the review → the rulings are still there

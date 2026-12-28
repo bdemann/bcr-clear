@@ -17,6 +17,11 @@ import type {
     TimeSettings,
 } from "./types.js";
 import { DEFAULT_TIME_SETTINGS, SCHEMA_VERSION } from "./types.js";
+import { addDays } from "./leave.js";
+import {
+    REINSTATEMENT_LOW_SCORE_DAYS,
+    REINSTATEMENT_SCORE_THRESHOLD,
+} from "./reinstatement.js";
 
 const STORAGE_KEY = "bureau_v1";
 
@@ -35,6 +40,10 @@ export const DEFAULT_STATE: AppState = {
     timeSettings: DEFAULT_TIME_SETTINGS,
     leaveUntil: null,
     leaveHistory: [],
+    printedSheet: null,
+    lowScoreSince: null,
+    absenceReturnedOn: null,
+    lastReinstatedOn: null,
 };
 
 // ── Load / save ─────────────────────────────────────────────────────────────
@@ -96,12 +105,22 @@ export function migrateState(state: AppState): AppState {
             view: normalizedView,
             leaveUntil: state.leaveUntil ?? null,
             leaveHistory: state.leaveHistory ?? [],
+            ...migrateRecoveryFields(raw, version),
             commitments: state.commitments.map((c) =>
                 c.kind === "routine" || c.kind === "task"
                     ? ensureTaskShape(c)
                     : c,
             ) as AnyCommitment[],
         };
+    }
+
+    // v7 → v8: paper sheet and reinstatement (app-level; no per-commitment fields).
+    if (version === 7) {
+        return migrateState({
+            ...state,
+            schemaVersion: 8,
+            ...migrateRecoveryFields(raw, version),
+        });
     }
 
     // v6 → v7: Authorized Leave (app-level; no per-commitment fields).
@@ -204,6 +223,57 @@ export function migrateState(state: AppState): AppState {
         schemaVersion: SCHEMA_VERSION,
         view: normalizedView,
         commitments,
+        ...migrateRecoveryFields(raw, version),
+    };
+}
+
+function parseActivity(raw: unknown): Record<string, number> {
+    const out: Record<string, number> = {};
+    if (raw && typeof raw === "object") {
+        for (const [id, n] of Object.entries(raw)) {
+            if (typeof n === "number" && Number.isFinite(n)) out[id] = n;
+        }
+    }
+    return out;
+}
+
+/**
+ * Schema 8 fields (paper sheet and reinstatement), parsed leniently. A score already under the
+ * reinstatement threshold when tracking starts counts as low for the full qualifying run, so a
+ * long-standing collapse is eligible straight away (docs/paper-sheet-and-reinstatement.md).
+ */
+function migrateRecoveryFields(
+    raw: any,
+    version: number,
+): Pick<AppState, "printedSheet" | "lowScoreSince" | "absenceReturnedOn" | "lastReinstatedOn"> {
+    const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+    const sheet = raw.printedSheet;
+    const printedSheet =
+        sheet && isDay(sheet.day) && Array.isArray(sheet.taskIds)
+            ? {
+                  day: sheet.day,
+                  taskIds: sheet.taskIds.filter((id: unknown) => typeof id === "string"),
+                  extraIds: Array.isArray(sheet.extraIds)
+                      ? sheet.extraIds.filter((id: unknown) => typeof id === "string")
+                      : [],
+                  activity: parseActivity(sheet.activity),
+              }
+            : null;
+    let lowScoreSince = isDay(raw.lowScoreSince) ? raw.lowScoreSince : null;
+    if (
+        version < 8 &&
+        lowScoreSince === null &&
+        typeof raw.patriotScore === "number" &&
+        raw.patriotScore < REINSTATEMENT_SCORE_THRESHOLD
+    ) {
+        const from = isDay(raw.lastActiveDate) ? raw.lastActiveDate : getTodayString();
+        lowScoreSince = addDays(from, -REINSTATEMENT_LOW_SCORE_DAYS);
+    }
+    return {
+        printedSheet,
+        lowScoreSince,
+        absenceReturnedOn: isDay(raw.absenceReturnedOn) ? raw.absenceReturnedOn : null,
+        lastReinstatedOn: isDay(raw.lastReinstatedOn) ? raw.lastReinstatedOn : null,
     };
 }
 
