@@ -23,14 +23,21 @@ log progress) on the sheet's day; reinstatement clears existing counters.
 
 ## The printed sheet
 
-- One Letter page, portrait, two columns, grouped by time of day (Morning, Afternoon, Evening,
-  Bedtime, Anytime). Within each slot, mandatory items come first in bold, then suggested.
+- One Letter page, portrait. **Routines above Tasks** (by `Task.kind`, never inferred from
+  recurrence); each group is two columns grouped by time of day (Morning, Afternoon, Evening,
+  Bedtime, Anytime), and an empty group is omitted. Within each slot, mandatory items come first
+  in bold, then suggested, in stable task order. The sheet is the full day, independent of the
+  Today view's Routines/Tasks/Both filter. The vertical split between groups flexes with content.
+  Heavy days tighten spacing; extreme loads overflow to a second page, never clipped or dropped.
+- Header carries "FOR OFFICIAL USE ONLY".
 - Radar and backlog items go in a small "If there's time" strip at the bottom.
 - Window items not due today carry a short hint ("by Fri", "by 1/3").
 - Multiple-per-day items get one box per remaining completion.
 - Marks: ✓ done, ✕ skipped on purpose, blank = not done.
-- Printing (the Print button) records the sheet: `AppState.printedSheet = {day, taskIds}`, the app
-  day and the ids on it, in sheet order.
+- Printing (the Print button) records the sheet: `AppState.printedSheet = {day, taskIds,
+  extraIds, activity, groups?}`: the app day and the ids on it in exact reading order (routines
+  then tasks). `groups` is optional (absent on older records) and lists each kind + slot section
+  with its `ids` and `mandatoryIds`, so the report can mirror the paper.
 
 ## The morning report
 

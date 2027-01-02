@@ -5,7 +5,7 @@ import { timeOfDayLabel } from "../data/types.js";
 // ─────────────────────────────────────────────────────────────────────────────
 // PrintSheetView — the paper daily sheet (docs/paper-sheet-and-reinstatement.md).
 // On screen: a Print button above a preview. In print: only the sheet, one
-// Letter page, two columns grouped by time of day, mandatory items in bold.
+// Letter page, Routines above Tasks, each two columns by time of day, mandatory items in bold.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const PrintSheetViewElement = defineElement<{
@@ -122,8 +122,25 @@ export const PrintSheetViewElement = defineElement<{
             column-gap: 0.3in;
         }
 
+        .group-title {
+            margin: 8pt 0 0;
+            padding: 1.5pt 4pt;
+            background: #000000;
+            color: #ffffff;
+            font-size: 10pt;
+            font-weight: 800;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            break-after: avoid;
+        }
+
+        .group:first-of-type .group-title {
+            margin-top: 0;
+        }
+
+        /* Sections flow between the two columns; only rows and headings stay whole. */
         section {
-            break-inside: avoid-column;
+            break-inside: auto;
         }
 
         h2 {
@@ -179,6 +196,30 @@ export const PrintSheetViewElement = defineElement<{
 
         .extra .row {
             font-size: 9pt;
+        }
+
+        /* Heavy days: tighten so one Letter page holds as much as it can. Extreme loads overflow
+           onto a second page rather than clipping. */
+        .sheet.dense .row {
+            padding: 0.8pt 0;
+            font-size: 9.5pt;
+        }
+
+        .sheet.dense h2 {
+            margin-top: 4pt;
+        }
+
+        .sheet.dense .box {
+            width: 9pt;
+            height: 9pt;
+        }
+
+        .official {
+            margin-top: 3pt;
+            font-size: 7pt;
+            font-weight: 700;
+            letter-spacing: 0.2em;
+            text-align: center;
         }
 
         .empty {
@@ -244,7 +285,11 @@ export const PrintSheetViewElement = defineElement<{
             </div>
         `;
 
-        const isEmpty = sheet.sections.length === 0 && sheet.extra.length === 0;
+        const isEmpty = sheet.groups.length === 0 && sheet.extra.length === 0;
+        const itemCount =
+            sheet.groups.reduce((n, g) => n + g.sections.reduce((m, s) => m + s.items.length, 0), 0) +
+            sheet.groups.reduce((n, g) => n + g.sections.length, 0);
+        const dense = itemCount > 30;
 
         return html`
             <div class="screen-only">
@@ -273,7 +318,7 @@ export const PrintSheetViewElement = defineElement<{
                 </p>
             </div>
 
-            <article class="sheet" aria-label="Daily sheet">
+            <article class="sheet ${dense ? "dense" : ""}" aria-label="Daily sheet">
                 <header>
                     <div class="title">
                         Daily Docket <span class="date">${inputs.dayLabel}</span>
@@ -286,16 +331,25 @@ export const PrintSheetViewElement = defineElement<{
                 ${isEmpty
                     ? html`<p class="empty">Nothing is due today.</p>`
                     : html`
-                          <div class="cols">
-                              ${sheet.sections.map(
-                                  (section) => html`
-                                      <section>
-                                          <h2>${timeOfDayLabel(section.slot)}</h2>
-                                          ${section.items.map(row)}
-                                      </section>
-                                  `,
-                              )}
-                          </div>
+                          ${sheet.groups.map(
+                              (group) => html`
+                                  <div class="group" data-testid="sheet-group-${group.kind}">
+                                      <div class="group-title">
+                                          ${group.kind === "routine" ? "Routines" : "Tasks"}
+                                      </div>
+                                      <div class="cols">
+                                          ${group.sections.map(
+                                              (section) => html`
+                                                  <section>
+                                                      <h2>${timeOfDayLabel(section.slot)}</h2>
+                                                      ${section.items.map(row)}
+                                                  </section>
+                                              `,
+                                          )}
+                                      </div>
+                                  </div>
+                              `,
+                          )}
                           ${sheet.extra.length
                               ? html`
                                     <h2>If there's time</h2>
@@ -309,6 +363,7 @@ export const PrintSheetViewElement = defineElement<{
                     </div>
                     <div>Tomorrow morning: open the app and file this report.</div>
                 </footer>
+                <div class="official">FOR OFFICIAL USE ONLY</div>
             </article>
         `;
     },

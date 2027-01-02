@@ -17,6 +17,14 @@ async function addRoutine(page: Page, title: string) {
     await page.waitForTimeout(300);
 }
 
+async function addTask(page: Page, title: string) {
+    await openMakeCommitment(page);
+    await page.getByText("Task", { exact: true }).click();
+    await fillTitle(page, title);
+    await page.getByText("ADD TASK", { exact: true }).click();
+    await page.waitForTimeout(300);
+}
+
 async function printSheet(page: Page) {
     // window.print() would block headless Chromium; the app only needs the click.
     await page.evaluate(() => {
@@ -30,6 +38,20 @@ test.describe("Paper sheet", () => {
     test.beforeEach(async ({ page }) => {
         await page.clock.install({ time: new Date(DAY1) });
         await page.goto("/");
+    });
+
+    test("routines print above tasks, even when the task was added first", async ({ page }) => {
+        await addTask(page, "File taxes");
+        await addRoutine(page, "Take medication");
+        await page.getByTestId("print-sheet-open").click();
+        const routines = page.getByTestId("sheet-group-routine");
+        const tasks = page.getByTestId("sheet-group-task");
+        await expect(routines.getByTestId("sheet-row")).toHaveText(/Take medication/);
+        await expect(tasks.getByTestId("sheet-row")).toHaveText(/File taxes/);
+        const r = (await routines.boundingBox())!;
+        const t = (await tasks.boundingBox())!;
+        expect(r.y + r.height).toBeLessThanOrEqual(t.y + 1);
+        await expect(page.getByText("FOR OFFICIAL USE ONLY")).toBeVisible();
     });
 
     test("the sheet lists today's items with mandatory ones in bold, and back returns to Today", async ({ page }) => {

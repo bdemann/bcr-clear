@@ -698,6 +698,14 @@ Manual (real printer / browser print dialog):
 
 - [ ] Today → PRINT TODAY'S SHEET → PRINT → the print preview is one Letter
       page, black on white, two columns by time of day, no app header or nav
+- [ ] Mixed day → preview shows ROUTINES above TASKS, each two columns by time of
+      slot, bold mandatory first, "If there's time" strip once at the bottom,
+      FOR OFFICIAL USE ONLY at the foot; reading each column top to bottom then
+      the next matches the order in the app
+- [ ] Only routines (or only tasks) → the empty group's banner is absent
+- [ ] Lopsided day (many routines, one task), long titles, and ~45 items → one
+      Letter page when it fits, otherwise a readable second page with no
+      clipped rows and no blank trailing page
 - [ ] Print in a dark skin → the sheet still prints black on white
 - [ ] Choose Save as PDF → the PDF matches the preview
 - [ ] Mark an item done in the app after printing → next morning's report

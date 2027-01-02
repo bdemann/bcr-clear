@@ -12,11 +12,12 @@ import type {
     Goal,
     Idea,
     ItemKind,
+    PrintedSheetGroup,
     Task,
     TimeOfDay,
     TimeSettings,
 } from "./types.js";
-import { DEFAULT_TIME_SETTINGS, SCHEMA_VERSION } from "./types.js";
+import { DEFAULT_TIME_SETTINGS, SCHEMA_VERSION, TIME_OF_DAY_SLOTS } from "./types.js";
 import { addDays } from "./leave.js";
 import {
     REINSTATEMENT_LOW_SCORE_DAYS,
@@ -237,6 +238,18 @@ function parseActivity(raw: unknown): Record<string, number> {
     return out;
 }
 
+function parseSheetGroups(raw: unknown): {groups?: PrintedSheetGroup[]} {
+    if (!Array.isArray(raw)) return {};
+    const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
+    const groups: PrintedSheetGroup[] = [];
+    for (const g of raw) {
+        if (!g || (g.kind !== "routine" && g.kind !== "task")) return {};
+        if (!(TIME_OF_DAY_SLOTS as ReadonlyArray<unknown>).includes(g.slot)) return {};
+        groups.push({kind: g.kind, slot: g.slot, ids: ids(g.ids), mandatoryIds: ids(g.mandatoryIds)});
+    }
+    return {groups};
+}
+
 /**
  * Schema 8 fields (paper sheet and reinstatement), parsed leniently. A score already under the
  * reinstatement threshold when tracking starts counts as low for the full qualifying run, so a
@@ -257,6 +270,7 @@ function migrateRecoveryFields(
                       ? sheet.extraIds.filter((id: unknown) => typeof id === "string")
                       : [],
                   activity: parseActivity(sheet.activity),
+                  ...parseSheetGroups(sheet.groups),
               }
             : null;
     let lowScoreSince = isDay(raw.lowScoreSince) ? raw.lowScoreSince : null;
