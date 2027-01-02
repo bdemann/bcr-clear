@@ -82,9 +82,15 @@ export function cadencePicker(page: Page) {
  * one at a time (checking after each) rather than assuming a fixed default,
  * since that default isn't reliably content-independent in practice.
  */
+/** Today opens on Routines; show both kinds so any commitment can be found. */
+export async function showBothKinds(page: Page): Promise<void> {
+    await page.getByTestId("kind-filter").getByRole("radio", { name: "Both" }).click();
+}
+
 /** Expands whichever Daily-view bands are needed until the named commitment is visible, without clicking it. */
 export async function revealCommitmentInDailyView(page: Page, title: string): Promise<void> {
     await page.getByText("Daily", { exact: true }).click();
+    await showBothKinds(page);
     const item = page.getByText(title, { exact: true });
     for (const band of ["TODAY'S MANDATORY", "SUGGESTED FOR TODAY", "ON YOUR RADAR", "BACKLOG"]) {
         if (await item.isVisible().catch(() => false)) break;

@@ -360,6 +360,14 @@ low-value to assert exact copy).
 
 ### Daily view
 
+**Kind selector (Routines / Tasks / Both)** — automated in `e2e/daily-view.spec.ts`; manual extras:
+
+| Action | Expect |
+| --- | --- |
+| Open Today on a real phone (or 390px width) | Selector fits the width, three 44px+ targets, Routines selected |
+| Screen reader / Tab to the selector, use arrow keys | Announced as a radio group "Show on Today"; arrows move and select |
+| Choose Both, complete a card | Selection stays on Both; a fresh app open shows Routines |
+
 Band-assignment *rules* (which band a task lands in given tier/date/skip
 state/etc.) are exhaustively unit-tested in `urgency.test.ts` already. The
 surrounding UI (collapse/expand, empty states, "Not Today", docket bonus) is

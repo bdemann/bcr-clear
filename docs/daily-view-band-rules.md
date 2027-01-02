@@ -173,3 +173,15 @@ This principle governs:
 - **Not a single priority queue.** Mandatory is not "most important work." It is "work with real consequences if skipped today."
 - **Not a progression** from backlog to mandatory over time (though time does cause escalation via % logic and snooze count). A task can stay in backlog for weeks and then jump directly to mandatory on its deadline.
 - **Not static.** A task's band changes every day as time passes and snooze counts change.
+
+---
+
+## Kind Selector (Routines / Tasks / Both)
+
+Today has one accessible selector (radio group) above the bands. It is a **display filter only** over `Task.kind` (`routine` or `task`); kind is never inferred from recurrence, so a recurring task is a Task.
+
+- A fresh open of Today starts on **Routines**. The choice is held in memory for as long as Today is in use (actions and rerenders keep it) and is deliberately not persisted.
+- Band assignment, counts, time-slot groups and empty states are computed from the filtered set. **Both** uses the existing mixed time grouping, so one morning section holds both kinds with no duplicated cards.
+- The filter never touches global state, scoring, rollover, the morning report or the Print sheet; those always see every commitment. A pending morning report still takes precedence over Today.
+- When Routines is empty, Today offers a "show tasks" button. It does not switch automatically.
+- The existing time slot and mandatory/optional controls are independent of the selector. No progress widget lives here (see #79).

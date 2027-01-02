@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { fillTitle, openCommitmentFromDailyView, openMakeCommitment } from "./helpers";
+import { fillTitle, openCommitmentFromDailyView, openMakeCommitment, showBothKinds } from "./helpers";
 
 // Mirrors TESTING.md's "Filing commitments from the daily view", "Area of
 // Responsibility assignment on commitments", "Commitment termination", and
@@ -33,6 +33,8 @@ test.describe("Area of Responsibility assignment", () => {
         await page.waitForTimeout(300);
 
         await page.getByText("Daily", { exact: true }).click();
+
+        await showBothKinds(page);
         await openMakeCommitment(page);
         await fillTitle(page, "Go for a run");
         const areaSelect = page.locator(".field", { hasText: "Area of Responsibility" }).locator("select");
@@ -59,6 +61,8 @@ test.describe("Area of Responsibility assignment", () => {
         await page.waitForTimeout(200);
 
         await page.getByText("Daily", { exact: true }).click();
+
+        await showBothKinds(page);
         await openMakeCommitment(page);
         await fillTitle(page, "Go for a run");
         await page.locator(".field", { hasText: "Area of Responsibility" }).locator("select").selectOption({ label: "Fitness" });

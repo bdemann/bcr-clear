@@ -1,5 +1,5 @@
 import { test } from "@playwright/test";
-import { expectNoHorizontalOverflow, fillTitle, openMakeCommitment } from "./helpers";
+import { expectNoHorizontalOverflow, fillTitle, openMakeCommitment, showBothKinds } from "./helpers";
 
 test.describe("Make/Amend commitment dialog — no horizontal overflow at mobile width", () => {
     for (const type of ["Routine", "Task", "Goal", "Idea"] as const) {
@@ -45,6 +45,7 @@ test.describe("Make/Amend commitment dialog — no horizontal overflow at mobile
         await openMakeCommitment(page);
         await fillTitle(page, "Pay electric bill");
         await page.getByText("ADD TASK", { exact: true }).click();
+        await showBothKinds(page);
         await page.getByText("TODAY'S MANDATORY", { exact: false }).click();
         await page.getByText("Pay electric bill", { exact: true }).click();
         await expectNoHorizontalOverflow(page, "amend task dialog");
