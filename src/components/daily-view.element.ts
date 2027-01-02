@@ -21,6 +21,22 @@ import { TaskItemElement } from "./task-item.element.js";
 
 const COLLAPSE_THRESHOLD = 5;
 
+export type KindFilter = "routine" | "task" | "both";
+export const DEFAULT_KIND_FILTER: KindFilter = "routine";
+const KIND_FILTERS: ReadonlyArray<{ value: KindFilter; label: string }> = [
+    { value: "routine", label: "Routines" },
+    { value: "task", label: "Tasks" },
+    { value: "both", label: "Both" },
+];
+
+/** Display-only filter by Task.kind. Never use it for scoring, rollover or print. */
+export function filterByKind<T extends { kind: string }>(
+    tasks: ReadonlyArray<T>,
+    filter: KindFilter,
+): T[] {
+    return filter === "both" ? [...tasks] : tasks.filter((t) => t.kind === filter);
+}
+
 // ── View preference persistence ──────────────────────────────────────────────
 
 const VIEW_PREFS_KEY = 'bureau-daily-view-prefs';
@@ -137,6 +153,8 @@ export const DailyViewElement = defineElement<{
             expandedSlots,
             draggedId: null as string | null,
             dragOverId: null as string | null,
+            // Deliberately not persisted: every fresh open of Today starts on Routines.
+            kindFilter: DEFAULT_KIND_FILTER as KindFilter,
         };
     },
 
@@ -323,6 +341,47 @@ export const DailyViewElement = defineElement<{
             }
         }
 
+        .kind-filter {
+            display: flex;
+            margin-bottom: 8px;
+            border: 1px solid var(--color-primary);
+        }
+        .kind-filter button {
+            flex: 1;
+            min-height: 44px;
+            background: none;
+            border: none;
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            letter-spacing: 0.1em;
+            color: var(--color-text-muted);
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .kind-filter button + button {
+            border-left: 1px solid var(--color-primary);
+        }
+        .kind-filter button[aria-checked="true"] {
+            background: var(--color-primary);
+            color: var(--color-surface);
+        }
+        .kind-filter button:focus-visible {
+            outline: 2px solid var(--color-primary);
+            outline-offset: -4px;
+        }
+        .kind-offer {
+            margin-top: 8px;
+            background: none;
+            border: 1px solid var(--color-primary);
+            color: var(--color-primary);
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            letter-spacing: 0.1em;
+            min-height: 44px;
+            padding: 0 12px;
+            cursor: pointer;
+        }
+
         .collapse-all-bar {
             display: flex;
             justify-content: flex-end;
@@ -409,7 +468,7 @@ export const DailyViewElement = defineElement<{
         }
     `,
 
-    render({ inputs, state, updateState, dispatch, events }) {
+    render({ inputs, state, updateState, dispatch, events, host }) {
         const skin = getActiveSkin();
 
         // Keep module-level refs current every render.
@@ -472,7 +531,8 @@ export const DailyViewElement = defineElement<{
             backlog: [],
             hidden: [],
         };
-        for (const task of inputs.tasks) {
+        const visibleTasks = filterByKind(inputs.tasks, state.kindFilter);
+        for (const task of visibleTasks) {
             const band = getDailyBand(task, today, inputs.onLeave);
             bands[band].push(task);
         }
@@ -731,7 +791,58 @@ export const DailyViewElement = defineElement<{
             `;
         }
 
+        const selectKind = (value: KindFilter, focus = false) => {
+            updateState({ kindFilter: value });
+            if (focus) {
+                queueMicrotask(() =>
+                    host.shadowRoot
+                        ?.querySelector<HTMLElement>(`[data-kind="${value}"]`)
+                        ?.focus(),
+                );
+            }
+        };
+        const onKindKey = (e: KeyboardEvent) => {
+            const i = KIND_FILTERS.findIndex((k) => k.value === state.kindFilter);
+            let next = -1;
+            if (e.key === "ArrowRight" || e.key === "ArrowDown") next = (i + 1) % KIND_FILTERS.length;
+            else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = (i + KIND_FILTERS.length - 1) % KIND_FILTERS.length;
+            else if (e.key === "Home") next = 0;
+            else if (e.key === "End") next = KIND_FILTERS.length - 1;
+            if (next < 0) return;
+            e.preventDefault();
+            selectKind(KIND_FILTERS[next]!.value, true);
+        };
+        const shownCount = bands.mandatory.length + bands.suggested.length + bands.radar.length + bands.backlog.length;
+        const kindEmptyOffer =
+            state.kindFilter === "routine" && shownCount === 0
+                ? html`<button
+                      class="kind-offer"
+                      data-testid="offer-tasks"
+                      @click=${() => selectKind("task", true)}
+                  >
+                      NO ROUTINES TODAY \u2014 SHOW TASKS
+                  </button>`
+                : html``;
+
         return html`
+            <div
+                class="kind-filter"
+                role="radiogroup"
+                aria-label="Show on Today"
+                data-testid="kind-filter"
+                @keydown=${onKindKey}
+            >
+                ${KIND_FILTERS.map(
+                    (k) => html`<button
+                        role="radio"
+                        data-kind=${k.value}
+                        aria-checked=${state.kindFilter === k.value ? "true" : "false"}
+                        tabindex=${state.kindFilter === k.value ? "0" : "-1"}
+                        @click=${() => selectKind(k.value)}
+                    >${k.label}</button>`,
+                )}
+            </div>
+            ${kindEmptyOffer}
             <div class="view-controls">
                 <button
                     class="merge-toggle-btn ${state.mergedView ? 'active' : ''}"

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { fillTitle, openMakeCommitment, patchCommitmentByTitle, readScore, revealCommitmentInDailyView } from "./helpers";
+import { expectNoHorizontalOverflow, fillTitle, openMakeCommitment, patchCommitmentByTitle, readScore, revealCommitmentInDailyView } from "./helpers";
 
 // Mirrors TESTING.md's "Daily view" section. Band-assignment *rules* (which
 // band a task lands in given tier/date/etc.) are already exhaustively unit
@@ -191,5 +191,123 @@ test.describe("Docket-cleared bonus (E1 + score)", () => {
 
         // E1: mandatory band is now empty -> auto-collapses; suggested auto-expands.
         await expect(page.locator(".band-header", { hasText: "TODAY'S MANDATORY" }).locator(".band-chevron")).toHaveText("▸");
+    });
+});
+
+test.describe("Routines / Tasks / Both selector", () => {
+    const radio = (page: import("@playwright/test").Page, name: string) =>
+        page.getByTestId("kind-filter").getByRole("radio", { name });
+    const mandatoryCount = (page: import("@playwright/test").Page) =>
+        page.locator(".band-header", { hasText: "TODAY'S MANDATORY" }).locator(".band-count");
+    const openMandatory = async (page: import("@playwright/test").Page) => {
+        const header = page.locator(".band-header", { hasText: "TODAY'S MANDATORY" });
+        if ((await header.locator(".band-chevron").textContent()) === "▸") await header.click();
+    };
+
+    async function mixedMorning(page: import("@playwright/test").Page) {
+        await page.goto("/");
+        await addRoutine(page, "Morning routine", "T1");
+        await addRoutine(page, "Optional routine", "T4");
+        await addTask(page, "Morning task", "T1");
+        await addTask(page, "Optional task", "T4");
+        for (const title of ["Morning routine", "Optional routine", "Morning task", "Optional task"]) {
+            await patchCommitmentByTitle(page, title, { timeOfDay: "morning" });
+        }
+    }
+
+    test("fresh open defaults to Routines; Tasks and Both are one tap away", async ({ page }) => {
+        await mixedMorning(page);
+        await expect(radio(page, "Routines")).toHaveAttribute("aria-checked", "true");
+        await expect(mandatoryCount(page)).toHaveText("1");
+        await openMandatory(page);
+        await expect(page.getByText("Morning routine", { exact: true })).toBeVisible();
+        await expect(page.getByText("Morning task", { exact: true })).toHaveCount(0);
+
+        await radio(page, "Tasks").click();
+        await expect(mandatoryCount(page)).toHaveText("1");
+        await openMandatory(page);
+        await expect(page.getByText("Morning task", { exact: true })).toBeVisible();
+        await expect(page.getByText("Morning routine", { exact: true })).toHaveCount(0);
+    });
+
+    test("Both shows each card once in the shared morning section", async ({ page }) => {
+        await mixedMorning(page);
+        await radio(page, "Both").click();
+        await expect(mandatoryCount(page)).toHaveText("2");
+        await openMandatory(page);
+        await expect(page.getByText("Morning routine", { exact: true })).toHaveCount(1);
+        await expect(page.getByText("Morning task", { exact: true })).toHaveCount(1);
+    });
+
+    test("choice survives an action and rerender; optional and mandatory stay independent", async ({ page }) => {
+        await mixedMorning(page);
+        await radio(page, "Both").click();
+        await openMandatory(page);
+        await page.locator(".task-drag-wrapper", { hasText: "Morning task" }).locator("button", { hasText: "✓" }).click();
+        await page.waitForTimeout(300);
+        await expect(radio(page, "Both")).toHaveAttribute("aria-checked", "true");
+        await expect(page.getByText("Morning routine", { exact: true })).toBeVisible();
+        // Optional items keep their own band, filtered by kind.
+        const suggested = page.locator(".band-header", { hasText: "SUGGESTED FOR TODAY" });
+        if ((await suggested.locator(".band-chevron").textContent()) === "▸") await suggested.click();
+        await expect(page.getByText("Optional routine", { exact: true })).toBeVisible();
+        await radio(page, "Routines").click();
+        await expect(page.getByText("Optional task", { exact: true })).toHaveCount(0);
+    });
+
+    test("a recurring task appears under Tasks, not Routines", async ({ page }) => {
+        await page.goto("/");
+        await addTask(page, "Weekly chore", "T1");
+        await patchCommitmentByTitle(page, "Weekly chore", {
+            recurrence: { type: "weekly", interval: 1, daysOfWeek: [0, 1, 2, 3, 4, 5, 6] },
+        });
+        await expect(mandatoryCount(page)).toHaveText("0");
+        await radio(page, "Tasks").click();
+        await expect(mandatoryCount(page)).toHaveText("1");
+    });
+
+    test("empty Routines offers Tasks without switching; Tasks-only day", async ({ page }) => {
+        await page.goto("/");
+        await addTask(page, "Only task", "T1");
+        await expect(radio(page, "Routines")).toHaveAttribute("aria-checked", "true");
+        await expect(mandatoryCount(page)).toHaveText("0");
+        const offer = page.getByTestId("offer-tasks");
+        await expect(offer).toBeVisible();
+        await expect(page.getByText("Only task", { exact: true })).toHaveCount(0);
+        await offer.click();
+        await expect(radio(page, "Tasks")).toHaveAttribute("aria-checked", "true");
+        await expect(mandatoryCount(page)).toHaveText("1");
+    });
+
+    test("keyboard arrows move the selection; fits a phone width", async ({ page }) => {
+        await page.goto("/");
+        await radio(page, "Routines").focus();
+        await page.keyboard.press("ArrowRight");
+        await expect(radio(page, "Tasks")).toHaveAttribute("aria-checked", "true");
+        await expect(radio(page, "Tasks")).toBeFocused();
+        await page.keyboard.press("End");
+        await expect(radio(page, "Both")).toHaveAttribute("aria-checked", "true");
+        await page.keyboard.press("ArrowRight");
+        await expect(radio(page, "Routines")).toHaveAttribute("aria-checked", "true");
+        await expectNoHorizontalOverflow(page, "Today kind selector");
+    });
+
+    test("a fresh open returns to Routines", async ({ page }) => {
+        await page.goto("/");
+        await radio(page, "Both").click();
+        await page.reload({ waitUntil: "networkidle" });
+        await expect(radio(page, "Routines")).toHaveAttribute("aria-checked", "true");
+    });
+
+    test("Print includes both kinds from every mode", async ({ page }) => {
+        await mixedMorning(page);
+        for (const mode of ["Routines", "Tasks", "Both"]) {
+            await radio(page, mode).click();
+            await page.getByTestId("print-sheet-open").click();
+            const rows = page.getByTestId("sheet-row");
+            await expect(rows.filter({ hasText: "Morning routine" })).toHaveCount(1);
+            await expect(rows.filter({ hasText: "Morning task" })).toHaveCount(1);
+            await page.getByTestId("print-sheet-back").click();
+        }
     });
 });

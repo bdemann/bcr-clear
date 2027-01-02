@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createArea, createGoal, fillTitle } from "./helpers";
+import { createArea, createGoal, fillTitle, showBothKinds } from "./helpers";
 
 // Mirrors TESTING.md's "Goals" and "Ideas" sections. Commitment-dialog field
 // wiring for Goal/Idea kind (title, target date, linked goal, area select)
@@ -75,6 +75,7 @@ test.describe("Goal-detail — linking and lifecycle", () => {
         await createGoal(page, "Run a marathon");
         // An unlinked task for the picker to find.
         await page.getByText("Daily", { exact: true }).click();
+        await showBothKinds(page);
         await page.getByText("MAKE COMMITMENT", { exact: false }).first().click();
         await fillTitle(page, "Long run");
         await page.getByText("ADD TASK", { exact: true }).click();
@@ -185,6 +186,7 @@ test.describe("Ideas — global view", () => {
 
         await expect(page.getByText("Try a new coffee shop", { exact: true })).toHaveCount(0);
         await page.getByText("Daily", { exact: true }).click();
+        await showBothKinds(page);
         await page.getByText("TODAY'S MANDATORY", { exact: false }).click();
         await expect(page.getByText("Try a new coffee shop", { exact: true })).toBeVisible();
     });

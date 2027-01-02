@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addTaskLinkedToGoal, createGoal, fillTitle, openMakeCommitment } from "./helpers";
+import { addTaskLinkedToGoal, createGoal, fillTitle, openMakeCommitment, showBothKinds } from "./helpers";
 
 // Mirrors TESTING.md sections: "Filing commitments — type picker",
 // "Filing commitments — type switcher (create and edit)",
@@ -68,6 +68,7 @@ test.describe("Cross-type conversion (edit mode)", () => {
         await page.getByText("ADD TASK", { exact: true }).click();
         await page.waitForTimeout(300);
 
+        await showBothKinds(page);
         await page.getByText("TODAY'S MANDATORY", { exact: false }).click();
         await page.getByText("Renew passport", { exact: true }).click();
         await expect(page.getByText("AMEND TASK", { exact: true })).toBeVisible();
@@ -97,6 +98,7 @@ test.describe("Cross-type conversion (edit mode)", () => {
         await page.getByText("Ideas", { exact: true }).click();
         await expect(page.getByText("Water the plants", { exact: true })).toBeVisible();
         await page.getByText("Daily", { exact: true }).click();
+        await showBothKinds(page);
         await expect(page.getByText("Water the plants", { exact: true })).toHaveCount(0);
     });
 
@@ -113,6 +115,8 @@ test.describe("Cross-type conversion (edit mode)", () => {
         await page.waitForTimeout(300);
 
         await page.getByText("Daily", { exact: true }).click();
+
+        await showBothKinds(page);
         await page.getByText("TODAY'S MANDATORY", { exact: false }).click();
         await expect(page.getByText("Get promoted", { exact: true })).toBeVisible();
     });
@@ -131,6 +135,8 @@ test.describe("Cross-type conversion (edit mode)", () => {
         await page.waitForTimeout(300);
 
         await page.getByText("Daily", { exact: true }).click();
+
+        await showBothKinds(page);
         await page.getByText("TODAY'S MANDATORY", { exact: false }).click();
         await expect(page.getByText("Try a new coffee shop", { exact: true })).toBeVisible();
     });
@@ -147,6 +153,8 @@ test.describe("Linked goal picker (task/routine edit)", () => {
         await addTaskLinkedToGoal(page, "Save for a trip", "Set aside $100");
 
         await page.getByText("Daily", { exact: true }).click();
+
+        await showBothKinds(page);
         await page.getByText("TODAY'S MANDATORY", { exact: false }).click();
         await page.getByText("Set aside $100", { exact: true }).click();
 

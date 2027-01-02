@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { fillTitle, openMakeCommitment, patchCommitmentByTitle } from "./helpers";
+import { fillTitle, openMakeCommitment, patchCommitmentByTitle, showBothKinds } from "./helpers";
 
 // Mirrors TESTING.md's "Insights" section. missedAt is normally set by
 // rolloverIfNeeded when a one-time hard-date task's date has passed — rather
@@ -63,6 +63,8 @@ test.describe("Insights — missed commitments", () => {
         expect(stored.missedAt).toBeNull();
 
         await page.getByText("Daily", { exact: true }).click();
+
+        await showBothKinds(page);
         await page.getByText("TODAY'S MANDATORY", { exact: false }).click();
         await expect(page.getByText("Renew passport", { exact: true })).toBeVisible();
     });

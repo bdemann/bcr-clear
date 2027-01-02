@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createGoal, fillTitle } from "./helpers";
+import { createGoal, fillTitle, showBothKinds } from "./helpers";
 
 // Mirrors TESTING.md's "App shell" and "Bottom navigation bar" sections.
 
@@ -111,6 +111,7 @@ test.describe("Bottom navigation bar", () => {
         await page.getByText("Flexible", { exact: true }).click();
         await page.getByText("ADD TASK", { exact: true }).click();
         await page.waitForTimeout(300);
+        await showBothKinds(page);
         await page.getByText("Snooze", { exact: false }).click();
 
         const toastBox = await page.locator(".undo-toast").boundingBox();

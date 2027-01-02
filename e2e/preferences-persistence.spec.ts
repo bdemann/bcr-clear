@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { fillTitle, openMakeCommitment, readScore, revealCommitmentInDailyView } from "./helpers";
+import { fillTitle, openMakeCommitment, readScore, revealCommitmentInDailyView, showBothKinds } from "./helpers";
 
 // Mirrors TESTING.md's "Preferences — hide score" and "Persistence" sections.
 
@@ -31,6 +31,8 @@ test.describe("Preferences — hide score", () => {
         await expect(page.locator(".score-number")).toHaveCount(0);
 
         await page.getByText("Daily", { exact: true }).click();
+
+        await showBothKinds(page);
         await openMakeCommitment(page);
         await fillTitle(page, "Renew license");
         await page.getByText("ADD TASK", { exact: true }).click();
@@ -67,6 +69,7 @@ test.describe("Persistence", () => {
         await page.waitForTimeout(300);
 
         await page.reload({ waitUntil: "networkidle" });
+        await showBothKinds(page);
         await page.getByText("TODAY'S MANDATORY", { exact: false }).click();
         await expect(page.getByText("Renew license", { exact: true })).toBeVisible();
     });
