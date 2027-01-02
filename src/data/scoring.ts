@@ -125,11 +125,16 @@ export function isActiveForScoring(task: Task, onLeave = false): boolean {
     return task.completedAt === null && task.missedAt === null && !isCurrentlyPaused(task, onLeave);
 }
 
-/** Sum of `tierWeight x occurrencesPerDay` over active, unpaused tasks. */
+/** Whether the commitment counts toward Patriot Score (routines only; tasks never do). */
+export function isScored(task: Pick<Task, 'kind'>): boolean {
+    return task.kind === 'routine';
+}
+
+/** Sum of `tierWeight x occurrencesPerDay` over active, unpaused routines. */
 export function dailyLoad(tasks: ReadonlyArray<Task>, onLeave = false): number {
     let load = 0;
     for (const t of tasks) {
-        if (!isActiveForScoring(t, onLeave)) continue;
+        if (!isScored(t) || !isActiveForScoring(t, onLeave)) continue;
         load += tierWeight(t.consequenceTier) * occurrencesPerDay(t);
     }
     return load;
@@ -138,9 +143,10 @@ export function dailyLoad(tasks: ReadonlyArray<Task>, onLeave = false): number {
 /**
  * This task's share of a normal day, in [0, 1]:
  * `tierWeight / max(dailyLoad, tierWeight)`. A single event can never count
- * for more than a whole day. T4 is 0.
+ * for more than a whole day. T4 and tasks (non-routines) are 0.
  */
-export function share(task: Pick<Task, 'consequenceTier'>, load: number): number {
+export function share(task: Pick<Task, 'consequenceTier' | 'kind'>, load: number): number {
+    if (!isScored(task)) return 0;
     const weight = tierWeight(task.consequenceTier);
     if (weight === 0) return 0;
     return weight / Math.max(load, weight);

@@ -155,12 +155,12 @@ describe("share", () => {
         near(day.reduce((n, t) => n + share(t, load), 0), 1);
     });
     test("a single event's share is capped at 1", () => {
-        const lone = makeTask({ consequenceTier: 1 });
+        const lone = makeTask({ kind: "routine", consequenceTier: 1 });
         assert.strictEquals(share(lone, 0), 1);
         assert.strictEquals(share(lone, 1), 1);
     });
     test("T4 has zero share", () => {
-        assert.strictEquals(share(makeTask({ consequenceTier: 4 }), 10), 0);
+        assert.strictEquals(share(makeTask({ kind: "routine", consequenceTier: 4 }), 10), 0);
     });
 });
 
