@@ -5,7 +5,13 @@
 
 import {isMultiplePerPeriod} from './recurrence.js';
 import {startOfDay} from './storage.js';
-import {TIME_OF_DAY_SLOTS, type PrintedSheet, type Task, type TimeOfDay} from './types.js';
+import {
+    TIME_OF_DAY_SLOTS,
+    type ItemKind,
+    type PrintedSheet,
+    type Task,
+    type TimeOfDay,
+} from './types.js';
 import {getDailyBand} from './urgency.js';
 
 export interface SheetItem {
@@ -23,8 +29,17 @@ export interface SheetSection {
     readonly items: ReadonlyArray<SheetItem>;
 }
 
-export interface DailySheet {
+/** All of one kind's sections, in time-of-day order. Empty groups are never built. */
+export interface SheetGroup {
+    readonly kind: ItemKind;
     readonly sections: ReadonlyArray<SheetSection>;
+}
+
+/** Printed order: routines first, then tasks. */
+export const SHEET_KIND_ORDER: ReadonlyArray<ItemKind> = ['routine', 'task'];
+
+export interface DailySheet {
+    readonly groups: ReadonlyArray<SheetGroup>;
     /** Radar and backlog: the "If there's time" strip. */
     readonly extra: ReadonlyArray<SheetItem>;
 }
@@ -60,25 +75,32 @@ function toItem(task: Task, mandatory: boolean, today: Date): SheetItem {
 }
 
 /**
- * The sheet for the day containing `today`, in the user's task order:
- * time-of-day sections with mandatory items first, then radar and backlog.
+ * The sheet for the day containing `today`, independent of any Today view filter: routines then
+ * tasks (by `Task.kind`, never inferred from recurrence); within each, time-of-day sections with
+ * mandatory items first, then suggested, each in the user's task order. Then radar and backlog.
  */
 export function buildDailySheet(tasks: ReadonlyArray<Task>, today: Date, onLeave = false): DailySheet {
     const banded = tasks.map((task) => ({task, band: getDailyBand(task, today, onLeave)}));
-    const sections: SheetSection[] = [];
-    for (const slot of TIME_OF_DAY_SLOTS) {
-        const inSlot = banded.filter(({task}) => (task.timeOfDay ?? 'anytime') === slot);
-        const items = [
-            ...inSlot.filter(({band}) => band === 'mandatory').map(({task}) => toItem(task, true, today)),
-            ...inSlot.filter(({band}) => band === 'suggested').map(({task}) => toItem(task, false, today)),
-        ];
-        if (items.length) sections.push({slot, items});
+    const groups: SheetGroup[] = [];
+    for (const kind of SHEET_KIND_ORDER) {
+        const sections: SheetSection[] = [];
+        for (const slot of TIME_OF_DAY_SLOTS) {
+            const inSlot = banded.filter(
+                ({task}) => task.kind === kind && (task.timeOfDay ?? 'anytime') === slot,
+            );
+            const items = [
+                ...inSlot.filter(({band}) => band === 'mandatory').map(({task}) => toItem(task, true, today)),
+                ...inSlot.filter(({band}) => band === 'suggested').map(({task}) => toItem(task, false, today)),
+            ];
+            if (items.length) sections.push({slot, items});
+        }
+        if (sections.length) groups.push({kind, sections});
     }
     const extra = [
         ...banded.filter(({band}) => band === 'radar'),
         ...banded.filter(({band}) => band === 'backlog'),
     ].map(({task}) => toItem(task, false, today));
-    return {sections, extra};
+    return {groups, extra};
 }
 
 /** Completions, skips and progress logs so far: changes whenever the task is acted on. */
@@ -88,10 +110,17 @@ export function activityCount(task: Pick<Task, 'totalCompletions' | 'totalSkips'
 
 /** The record kept when a sheet is printed, so the morning report can file it. */
 export function sheetRecord(sheet: DailySheet, tasks: ReadonlyArray<Task>, day: string): PrintedSheet {
-    const taskIds = sheet.sections.flatMap((s) => s.items.map((i) => i.id));
+    const sections = sheet.groups.flatMap((g) => g.sections.map((section) => ({kind: g.kind, section})));
+    const taskIds = sections.flatMap(({section}) => section.items.map((i) => i.id));
     const extraIds = sheet.extra.map((i) => i.id);
     const onSheet = new Set([...taskIds, ...extraIds]);
     const activity: Record<string, number> = {};
     for (const t of tasks) if (onSheet.has(t.id)) activity[t.id] = activityCount(t);
-    return {day, taskIds, extraIds, activity};
+    const groups = sections.map(({kind, section}) => ({
+        kind,
+        slot: section.slot,
+        ids: section.items.map((i) => i.id),
+        mandatoryIds: section.items.filter((i) => i.mandatory).map((i) => i.id),
+    }));
+    return {day, taskIds, extraIds, activity, groups};
 }

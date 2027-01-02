@@ -566,4 +566,17 @@ export interface PrintedSheet {
      * count the next morning means it was handled in the app that day.
      */
     readonly activity: Readonly<Record<string, number>>;
+    /**
+     * Group boundaries in reading order: one entry per kind and time-of-day section. `ids`
+     * concatenated equals `taskIds`. Absent on sheets printed before routines-first grouping.
+     */
+    readonly groups?: ReadonlyArray<PrintedSheetGroup>;
+}
+
+export interface PrintedSheetGroup {
+    readonly kind: ItemKind;
+    readonly slot: TimeOfDay;
+    readonly ids: ReadonlyArray<string>;
+    /** The subset of `ids` that was mandatory (bold) when printed. */
+    readonly mandatoryIds: ReadonlyArray<string>;
 }

@@ -541,4 +541,13 @@ describe("migrateState — schema 8 (paper sheet and reinstatement)", () => {
         assert.isNull(migrated.lastReinstatedOn);
         assert.isNull(migrateState(v7({ printedSheet: { day: "bad" } })).printedSheet);
     });
+
+    test("sheet group metadata round-trips, is optional, and bad metadata is dropped", () => {
+        const groups = [{ kind: "routine", slot: "morning", ids: ["a"], mandatoryIds: ["a"] }];
+        const sheet = { day: "2026-12-28", taskIds: ["a"], extraIds: [], activity: {} };
+        assert.deepEquals(migrateState(v7({ schemaVersion: 8, printedSheet: { ...sheet, groups } })).printedSheet!.groups, groups);
+        assert.isUndefined(migrateState(v7({ schemaVersion: 8, printedSheet: sheet })).printedSheet!.groups);
+        const bad = [{ kind: "goal", slot: "morning", ids: [], mandatoryIds: [] }];
+        assert.isUndefined(migrateState(v7({ schemaVersion: 8, printedSheet: { ...sheet, groups: bad } })).printedSheet!.groups);
+    });
 });
