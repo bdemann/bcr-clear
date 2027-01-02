@@ -86,6 +86,7 @@ describe("logMilestoneProgress", () => {
     test("counts progress, records when, and tracks the progress period", () => {
         const milestone = makeTask({
             id: "m",
+            kind: "routine",
             isMilestone: true,
             progressCadence: { cadence: "weekly", frequencyPerPeriod: 3 },
             currentProgressPeriodStart: date("2026-12-27").getTime(),

@@ -208,7 +208,7 @@ describe("migration and export/import", () => {
 });
 
 describe("leave is routed through the pause paths", () => {
-    const task = makeTask({ consequenceTier: 1, recurrence: makeRecurrence({ cadence: "daily" }) });
+    const task = makeTask({ kind: "routine", consequenceTier: 1, recurrence: makeRecurrence({ cadence: "daily" }) });
 
     test("isCurrentlyPaused, getDailyBand and dailyLoad honour onLeave", () => {
         assert.isFalse(isCurrentlyPaused(task));

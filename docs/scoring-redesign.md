@@ -58,8 +58,8 @@ Every scored event is weighted by the commitment's share of a normal day's load.
   - quarterly: occurrences per quarter / 91
   - annually: occurrences per year / 365
   - one-time tasks: 0
-- `dailyLoad` = sum over active, unpaused tasks of `tierWeight x occurrencesPerDay`.
-- `share(task) = tierWeight / max(dailyLoad, tierWeight)`. A single event can never count for more than a whole day, and a full day's completions always sum to about one day, whatever the list size.
+- `dailyLoad` = sum over active, unpaused **routines** (`Task.kind === 'routine'`) of `tierWeight x occurrencesPerDay`. Tasks (`kind === 'task'`) add nothing.
+- `share(task) = tierWeight / max(dailyLoad, tierWeight)` for routines; **a task's share is always 0** (#74, #76), so completing, skipping, snoozing or missing a task never moves the score. A single event can never count for more than a whole day, and a full day's completions always sum to about one day, whatever the list size.
 
 This replaces `taskScaleMultiplier`, `REFERENCE_TASK_COUNT` and the 0.5 floor.
 
@@ -67,7 +67,7 @@ This replaces `taskScaleMultiplier`, `REFERENCE_TASK_COUNT` and the 0.5 floor.
 
 - `DAILY_RATE = 0.07`: a perfect day closes 7% of the gap to 200.
 - Complete: `S += DAILY_RATE x share x (200 - S) x earlyBonus`. `earlyBonus` is 1.5 when completed from radar or backlog, otherwise 1.
-- Docket cleared (once a day): `S += DAILY_RATE x 0.2 x (200 - S)`.
+- Docket cleared (once a day): `S += DAILY_RATE x 0.2 x (200 - S)`. Only mandatory routines count: finishing a task neither awards nor consumes it, and pending mandatory tasks do not block it.
 - Milestone progress: one quarter of a completion.
 - Penalty: `S -= DAILY_RATE x share x lossRatio x streakMultiplier x S`.
 
@@ -230,3 +230,8 @@ The `disableSnooze` field and its UI toggle should be removed. All cases it was 
 
 - `scoring.test.ts` covers every pure function (share, gains, penalties, bounds, absence cap).
 - `scoring-scenarios.test.ts` simulates 120 days at 50/62/75/85/95% completion for all-mandatory-miss, all-skip and mixed failures, asserting the final score is within 8 of `200p / (p + k(1 - p))`; plus 14 perfect days from 0, one fully missed day from 130, and a 10-day vs 2-day absence.
+
+
+## Routines-only scoring (#74, #76)
+
+Patriot Score tracks routines alone. Task state (scheduling, logs, counters, remediation) still advances on every action; only the score effect is zero. Kind comes from `Task.kind`, never from recurrence. Stored scores are not recalculated. The same routine actions give identical score deltas whatever tasks are present, live or via the morning report.

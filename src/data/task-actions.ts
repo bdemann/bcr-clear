@@ -17,6 +17,7 @@ import {
     applyMilestoneProgress,
     applyPenalty,
     dailyLoad,
+    isScored,
     lossRatioFor,
     share,
 } from './scoring.js';
@@ -120,15 +121,22 @@ export function completeTask(
     const target = tasks.find((t) => t.id === taskId);
     if (!target) return {tasks: [...tasks], score, docketCleared: false};
 
-    const mandatoryBefore = tasks.filter((t) => getDailyBand(t, now) === 'mandatory').length;
+    const mandatoryBefore = tasks.filter(
+        (t) => isScored(t) && getDailyBand(t, now) === 'mandatory',
+    ).length;
     const next = tasks.map((t) => (t.id === taskId ? completedTask(t, now) : t));
-    const mandatoryAfter = next.filter((t) => getDailyBand(t, now) === 'mandatory').length;
+    const mandatoryAfter = next.filter(
+        (t) => isScored(t) && getDailyBand(t, now) === 'mandatory',
+    ).length;
 
     const band = getDailyBand(target, now);
     const early = band === 'radar' || band === 'backlog';
     const afterCompletion = applyCompletion(score, share(target, dailyLoad(tasks)), early);
     const docketCleared =
-        docket.lastClearedDay !== docket.day && mandatoryBefore > 0 && mandatoryAfter === 0;
+        isScored(target) &&
+        docket.lastClearedDay !== docket.day &&
+        mandatoryBefore > 0 &&
+        mandatoryAfter === 0;
     return {
         tasks: next,
         score: docketCleared ? applyDocketCleared(afterCompletion) : afterCompletion,
